@@ -1,118 +1,122 @@
-# Portfolio Rebalancer — Design Process & Train of Thought
+# Balanceador de Portafolio: Proceso de Diseño e Hilo de Pensamiento
 
-This document records the reasoning, interactive decisions, architecture, and Test-Driven Development (TDD) process used to build the `portfolio_rebalancer` module.
-
----
-
-## 1. Problem Statement & Initial Breakdown
-
-The goal was to design and implement a portfolio management module for a personal investments and trading app:
-
-- **Portfolio**: holds a collection of owned `Stock` positions and a target allocation distribution (e.g., `40% META`, `60% AAPL`).
-- **Stock**: provides a `current_price` method that receives the last available market price.
-- **Rebalance**: a `Portfolio.rebalance()` method that determines which stocks to **sell** and which to **buy** so the portfolio matches its target allocation.
+Este documento registra el razonamiento, las interacciones y decisiones tomadas junto al usuario, la arquitectura del módulo `portfolio_rebalancer`, el flujo de desarrollo guiado por pruebas (TDD) y la construcción del panel web interactivo.
 
 ---
 
-## 2. Discovery & User Interactions
+## 1. Planteamiento del problema y análisis inicial
 
-### Step 1: Workspace Inspection
-The target directory (`/home/nicolas/Desarrollo/portfolio_fintual`) started completely empty—no language runtime, scaffolding, or prior code existed.
+El objetivo fue diseñar e implementar un módulo de gestión de portafolios para una aplicación de inversiones personales y trading:
 
-### Step 2: Clarifying Requirements
-Before drafting an implementation plan, three high-impact design questions were posed to align on constraints and trade-offs:
-
-| # | Question | Decision |
-|---|----------|----------|
-| 1 | **Programming language** (Python vs. TypeScript vs. Ruby) | **Python** — clean OOP, `decimal.Decimal` precision for financial math, `pytest` suite. |
-| 2 | **Share quantities** (Fractional shares vs. Whole shares only) | **Fractional shares** — exact `Decimal` arithmetic with no leftover cash remainder. |
-| 3 | **Deliverables** (Core module + tests + process log vs. adding a CLI demo) | **Core module + comprehensive tests + `PROCESS.md`** (focused, no unnecessary scaffolding). |
-
-### Step 3: Implementation Plan & Approval
-A detailed technical plan (`implementation_plan.md`) was drafted covering class diagrams, method signatures, validation rules, edge cases, and the verification strategy. Key design choices highlighted for approval:
-1. `Stock.current_price(last_price=None)` acting as both setter (when passed a price) and getter (when called with no argument).
-2. `Portfolio.rebalance()` being a pure read-only calculation returning immutable `TradeOrder` objects (`SELL` before `BUY`), with an optional `min_trade_amount` threshold.
-
-The user reviewed and explicitly approved the plan before any code was written.
+- **Portfolio**: mantiene una colección de acciones (`Stock`) actualmente en cartera y una distribución objetivo (*allocated stocks*, por ejemplo: `40% META`, `60% AAPL`).
+- **Stock**: expone un método `current_price` que recibe el último precio disponible de la acción.
+- **Rebalanceo**: un método `Portfolio.rebalance()` que indica qué acciones deben **venderse** y cuáles deben **comprarse** para llevar el portafolio a su distribución objetivo.
 
 ---
 
-## 3. Train of Thought & Architectural Decisions
+## 2. Exploración e interacciones con el usuario
 
-### Financial Precision (`Decimal` over `float`)
-Binary floating-point arithmetic introduces representation drift (e.g., `0.1 + 0.2 = 0.30000000000000004`), which breaks exact allocation sum checks (`sum(weights) == 1`) and monetary comparisons.
-- All prices, share counts, weights, and trade amounts are stored as `decimal.Decimal`.
-- A centralized `to_decimal()` helper converts `Decimal`, `int`, `str`, and `float` inputs safely (`Decimal(str(value))` for floats) while explicitly rejecting `bool`, `NaN`, `Infinity`, and unparseable values.
+### Paso 1: Inspección del espacio de trabajo
+El directorio del proyecto (`/home/nicolas/Desarrollo/portfolio_fintual`) comenzó completamente vacío, sin lenguaje predefinido ni configuración previa.
 
-### `Stock.current_price` Semantics
-The prompt specifies: *"Assume each Stock has a 'Current Price' method that receives the last available price."*
-- Rather than coupling `Stock` to an external market-data API, `Stock.current_price(last_price=None)` accepts the latest price when provided (validating `> 0`), updates the stock's stored price, and returns it.
-- Calling `stock.current_price()` with no arguments returns the last recorded price (raising a clear `ValueError` if never set).
-- Because `Portfolio` references the `Stock` instances directly, updating a stock's price via `stock.current_price(new_price)` is immediately reflected in subsequent `total_value()` and `rebalance()` calls.
+### Paso 2: Preguntas de alineamiento
+Antes de redactar el plan de implementación, se plantearon tres preguntas clave para definir alcance y restricciones:
 
-### Representing Holdings & Allocations
-- `Portfolio` accepts `holdings: Mapping[Stock, NumericInput]` and `allocations: Mapping[Stock, NumericInput]`.
-- Mapping `Stock` objects directly in `allocations` solves a subtle domain requirement: when an allocated stock is **not yet held** (`0` shares), the portfolio still has the `Stock` object and can query its `current_price()` to compute how many shares to buy.
-- Internally, positions are indexed by normalized uppercase ticker symbol (`stock.symbol`), and the constructor rejects conflicting `Stock` instances sharing the same ticker symbol to prevent ambiguous pricing.
-- Defensive copies are taken on input and returned from `.holdings` / `.allocations` properties so external dict mutations cannot corrupt portfolio state.
+| # | Pregunta | Decisión acordada |
+|---|----------|-------------------|
+| 1 | **Lenguaje de programación** (Python vs. TypeScript vs. Ruby) | **Python**: orientación a objetos limpia, precisión financiera con `decimal.Decimal` y suite `pytest`. |
+| 2 | **Cantidad de acciones** (Acciones fraccionarias vs. solo acciones enteras) | **Acciones fraccionarias**: aritmética exacta con `Decimal`, sin caja remanente por redondeo. |
+| 3 | **Entregables** (Módulo base + pruebas + registro de proceso vs. CLI adicional) | **Módulo base + suite completa de pruebas + `PROCESS.md`**. |
 
-### Rebalancing Math & Invariants
-For a portfolio with total market value $V = \sum_i q_i \cdot p_i$ and target weights $w_i$ ($\sum_i w_i = 1$):
+### Paso 3: Planificación y aprobación
+Se elaboró un plan técnico detallado (`implementation_plan.md`) con diagrama de clases, firmas de métodos, reglas de validación, casos borde y estrategia de verificación. Se destacaron dos decisiones clave para validación antes de escribir código:
+1. `Stock.current_price(last_price=None)` funcionando como actualizador (al recibir un precio) y lector (al llamarse sin argumentos).
+2. `Portfolio.rebalance()` como operación pura de solo lectura que devuelve objetos inmutables `TradeOrder` (órdenes `SELL` antes que `BUY`), con parámetro opcional `min_trade_amount`.
 
-1. For each stock $i$ in $\text{holdings} \cup \text{allocations}$:
-   - Current value: $v_i = q_i \cdot p_i$ (with $q_i = 0$ if not held).
-   - Target value: $v_i^* = V \cdot w_i$ (with $w_i = 0$ if held but omitted from target allocations).
-   - Value delta: $\Delta v_i = v_i^* - v_i$.
-2. Decision rule:
-   - $\Delta v_i < 0 \implies$ **SELL** $|\Delta v_i| / p_i$ shares (yielding $|\Delta v_i|$).
-   - $\Delta v_i > 0 \implies$ **BUY** $\Delta v_i / p_i$ shares (costing $\Delta v_i$).
-   - $\Delta v_i = 0$ or $|\Delta v_i| \le \text{min\_trade\_amount} \implies$ **HOLD** (no order emitted).
-3. **Self-financing invariant**:
+El usuario aprobó el plan explícitamente antes de iniciar la implementación.
+
+---
+
+## 3. Hilo de pensamiento y decisiones de arquitectura
+
+### Precisión financiera (`Decimal` sobre `float`)
+La aritmética de punto flotante binario introduce errores de representación (por ejemplo, `0.1 + 0.2 = 0.30000000000000004`), lo que rompe validaciones exactas como `sum(weights) == 1` y comparaciones monetarias.
+- Todos los precios, cantidades de acciones, ponderaciones y montos se representan con `decimal.Decimal`.
+- Un helper centralizado `to_decimal()` convierte entradas `Decimal`, `int`, `str` y `float` de forma segura (`Decimal(str(value))` para flotantes), normaliza `-0` a `0` y rechaza `bool`, `NaN`, `Infinity`, tipos arbitrarios y textos no numéricos.
+
+### Semántica de `Stock.current_price`
+El enunciado indica: *"Assume each Stock has a 'Current Price' method that receives the last available price."*
+- En lugar de acoplar `Stock` a una API externa de datos de mercado, `Stock.current_price(last_price=None)` recibe el último precio disponible, valida que sea estrictamente positivo (`> 0`), lo almacena y lo retorna.
+- Al invocar `stock.current_price()` sin argumentos, devuelve el último precio registrado (o lanza `ValueError` si nunca se estableció).
+- Como `Portfolio` referencia directamente las instancias de `Stock`, actualizar un precio con `stock.current_price(nuevo_precio)` se refleja de inmediato en `total_value()` y `rebalance()`.
+
+### Modelado de posiciones y distribución objetivo
+- `Portfolio` recibe `holdings: Mapping[Stock, NumericInput]` y `allocations: Mapping[Stock, NumericInput]`.
+- Mapear instancias de `Stock` directamente en `allocations` resuelve un caso fundamental: cuando una acción asignada **todavía no se posee** (`0` acciones), el portafolio igualmente dispone del objeto `Stock` y de su `current_price()` para calcular cuántas acciones comprar.
+- Internamente se indexa por nemotécnico normalizado en mayúsculas (`stock.symbol`) y se rechazan instancias distintas de `Stock` con el mismo símbolo para evitar precios ambiguos.
+- Se realizan copias defensivas al construir el portafolio y al exponer `.holdings` y `.allocations`, evitando mutaciones externas accidentales.
+
+### Matemática del rebalanceo e invariantes
+Para un portafolio con valor total de mercado $V = \sum_i q_i \cdot p_i$ y ponderaciones objetivo $w_i$ ($\sum_i w_i = 1$):
+
+1. Para cada acción $i$ en $\text{holdings} \cup \text{allocations}$:
+   - Valor actual: $v_i = q_i \cdot p_i$ (con $q_i = 0$ si no está en cartera).
+   - Valor objetivo: $v_i^* = V \cdot w_i$ (con $w_i = 0$ si está en cartera pero fuera del objetivo).
+   - Diferencia de valor: $\Delta v_i = v_i^* - v_i$.
+2. Regla de decisión:
+   - $\Delta v_i < 0 \implies$ **SELL** $|\Delta v_i| / p_i$ acciones (monto $|\Delta v_i|$).
+   - $\Delta v_i > 0 \implies$ **BUY** $\Delta v_i / p_i$ acciones (monto $\Delta v_i$).
+   - $\Delta v_i = 0$ o $|\Delta v_i| \le \text{min\_trade\_amount} \implies$ **Sin orden** (se omite).
+3. **Invariante de autofinanciamiento**:
    $$\sum_i \Delta v_i = V \sum_i w_i - \sum_i v_i = V \cdot 1 - V = 0$$
-   Therefore, total proceeds from `SELL` orders always equal total cost of `BUY` orders.
-4. **Execution ordering**: `SELL` orders are emitted before `BUY` orders (sorted alphabetically by ticker within each side), matching real trading workflows where overweight positions are liquidated before funding purchases.
+   En ausencia de umbral de filtrado (`min_trade_amount = 0`), el total vendido equivale exactamente al total comprado.
+4. **Orden de ejecución**: se emiten primero las órdenes `SELL` y luego las `BUY` (ordenadas alfabéticamente por nemotécnico en cada grupo), reflejando el flujo real donde primero se liquidan posiciones sobreponderadas para financiar las compras.
 
-### Edge Cases Addressed
-- **Empty / zero-value portfolio** ($V = 0$): returns empty `orders` without dividing by zero.
-- **Already balanced portfolio**: returns empty `orders`.
-- **Allocated stock with 0 shares held**: generates a `BUY` order with `current_weight = 0`.
-- **Held stock omitted from target allocation**: generates a full `SELL` order for all held shares (`target_weight = 0`).
-- **Dust trades**: optional `min_trade_amount` skips orders whose dollar amount is at or below the threshold.
-- **Invalid inputs**: rejects empty symbols, non-positive/non-finite prices, negative shares, weights outside `[0, 1]`, allocations not summing to `1`, rebalancing without allocations, and unset stock prices.
-
----
-
-## 4. Implementation Process (TDD)
-
-1. **Project Scaffolding**: Created `pyproject.toml` (`src/` layout, `pytest`, `pytest-cov`) and `.gitignore`.
-2. **TDD Red Phase**: Wrote `tests/test_stock.py` and `tests/test_portfolio.py` (38 test cases) covering happy paths, invariants, dynamic price updates, and validation boundaries. Verified tests failed on collection (`ImportError`) before implementation.
-3. **TDD Green Phase**: Implemented:
-   - `src/portfolio_rebalancer/types.py` — `to_decimal`, `TradeSide`, frozen `TradeOrder`, frozen `RebalanceResult`.
-   - `src/portfolio_rebalancer/stock.py` — `Stock` class.
-   - `src/portfolio_rebalancer/portfolio.py` — `Portfolio` class.
-   - `src/portfolio_rebalancer/__init__.py` — public package exports.
-4. **Refinement & Code Review**:
-   - The first test run passed 37/38 tests at 99% coverage.
-   - The single failure exposed an interesting `Decimal` precision subtlety in the test arrangement itself: initializing holdings with `Decimal("100") / Decimal("3")` at price `3` produced `99.99999999999999999999999999` instead of `100` due to 28-digit truncation before multiplication. Updating the test to start from an exact `$100` position (`100` shares at `$1`) buying a `$3` stock cleanly tested repeating fractional shares (`50 / 3`).
-   - A dedicated Python code review flagged no critical or high issues and surfaced five valuable hardening improvements that were applied:
-     1. Snapshot prices once at the start of `rebalance()` to prevent duplicate `current_price()` calls and ensure consistent pricing across all stocks.
-     2. Reject an explicit empty `allocations={}` dict at construction time rather than waiting until `rebalance()`.
-     3. Normalize `-0` to `Decimal("0")` and restrict `to_decimal()` to actual numeric/string types.
-     4. Validate `str` symbols and `Stock` keys explicitly at public constructor boundaries (`TypeError`).
-     5. Document that setting `min_trade_amount > 0` may cause slight differences between total BUY and SELL amounts when dust orders are filtered out.
-   - Expanded tests to **44/44 passing with 100% statement coverage**.
+### Casos borde contemplados
+- **Portafolio vacío o con valor cero** ($V = 0$): retorna una lista vacía de órdenes sin división por cero.
+- **Portafolio ya balanceado**: retorna lista vacía de órdenes.
+- **Acción en objetivo con 0 acciones en cartera**: genera orden `BUY` con `current_weight = 0`.
+- **Acción en cartera fuera del objetivo**: genera orden `SELL` por el total de acciones (`target_weight = 0`).
+- **Órdenes mínimas (*dust trades*)**: parámetro opcional `min_trade_amount` para omitir ajustes irrelevantes.
+- **Validaciones en fronteras**: rechaza símbolos vacíos o no `str`, precios no positivos o no finitos, acciones negativas, ponderaciones fuera de `[0, 1]`, asignaciones que no suman `1` (incluido `{}` vacío), claves que no son instancias de `Stock`, símbolos duplicados con distintas instancias y precios faltantes.
 
 ---
 
-## 5. Verification Summary
+## 4. Proceso de implementación (TDD) y revisión de código
+
+1. **Estructura inicial**: se creó `pyproject.toml` con layout `src/`, configuración de `pytest` / `pytest-cov` y `.gitignore`.
+2. **Fase Roja (TDD Red)**: se escribieron primero `tests/test_stock.py` y `tests/test_portfolio.py` (38 pruebas) verificando su fallo esperado (`ImportError`) antes de implementar el código.
+3. **Fase Verde (TDD Green)**: se implementaron `types.py`, `stock.py`, `portfolio.py` y `__init__.py`.
+4. **Refinamiento y revisión de código**:
+   - En la primera corrida aprobaron 37/38 pruebas (99% de cobertura). La única falla detectó un detalle interesante en la preparación de la prueba de decimales periódicos (`Decimal("100") / Decimal("3") * Decimal("3")` truncaba a 28 dígitos en `99.9999...`); se ajustó la prueba para partir de una posición exacta de `$100` comprando una acción de `$3` (`50 / 3` acciones).
+   - Se ejecutó una revisión de código Python dedicada (sin hallazgos críticos ni altos) que aportó cinco mejoras de robustez:
+     1. Tomar una instantánea única de precios al inicio de `rebalance()` para evitar llamadas repetidas a `current_price()`.
+     2. Rechazar `allocations={}` explícito en el constructor en lugar de diferirlo a `rebalance()`.
+     3. Normalizar `-0` a `Decimal("0")` y restringir `to_decimal()` a tipos numéricos/cadena reales.
+     4. Validar `str` y `Stock` explícitamente en los constructores (`TypeError`).
+     5. Documentar que `min_trade_amount > 0` puede producir diferencias menores entre montos de compra y venta al omitir órdenes pequeñas.
+   - El núcleo alcanzó **44/44 pruebas aprobadas con 100% de cobertura de sentencias**.
+
+---
+
+## 5. Panel web interactivo (Hallmark + diseño Fintual + animaciones)
+
+Posteriormente, el usuario solicitó un panel gráfico para mostrar el funcionamiento del balanceador y los resultados de las pruebas, aplicando el skill **Hallmark**, tomando como referencia visual una captura de `fintual.cl`, utilizando los patrones de animación de `iart-ai/web-animation-skills` y configurándolo en **español por defecto**:
+
+- **Servidor backend (`dashboard.py`)**: implementado con `ThreadingHTTPServer` de la biblioteca estándar de Python (cero dependencias externas). Expone `/api/rebalance`, `/api/presets` y `/api/tests/run` conectados directamente al módulo Python y a `pytest`, con protección contra *path traversal* en archivos estáticos.
+- **Sistema visual Hallmark + marca Fintual**: se extrajeron los colores hexadecimales reales directamente desde la captura de `fintual.cl` con ImageMagick (`#005AD5`, `#63A4FF`, `#F0F3FA`, `#E1E8F2`, `#FFFFFF`) y se convirtieron a tokens OKLCH en `tokens.css` y `.hallmark/brand-spec.md`.
+- **Animaciones (`web-animation-skills`)**: animaciones aceleradas por GPU usando exclusivamente `transform` (`scaleX` en las barras de distribución actual vs. objetivo y `translateY`) y `opacity` con GSAP 3 y respaldo completo para `prefers-reduced-motion: reduce`.
+- **Idioma por defecto en español**: interfaz completa en español (`<html lang="es">`) con selector integrado `Español / English` en la barra superior.
+- **Auditoría Hallmark (`sloplint.mjs --scope app --genre modern-minimal`)**: **0 FAIL, 0 REFLEX, 0 WARN**.
+
+---
+
+## 6. Resumen de verificación
 
 ```bash
 .venv/bin/pytest --cov=portfolio_rebalancer --cov-report=term-missing -v
 ```
 
-- **Core module**: 44 unit tests, 100% statement coverage across `__init__.py`, `types.py`, `stock.py`, and `portfolio.py`.
-- **GUI Dashboard**:
-  - Built a dependency-free Python `ThreadingHTTPServer` (`dashboard.py`) serving live `/api/rebalance`, `/api/presets`, and `/api/tests/run` endpoints backed directly by `Portfolio`, `Stock`, and `pytest`.
-  - Designed the interface using Hallmark (`--scope app --genre modern-minimal`), sampling exact Fintual palette hex values (`#005AD5`, `#F0F3FA`, `#E1E8F2`, `#63A4FF`) directly from the user-provided `fintual.cl` screenshot into OKLCH tokens (`.hallmark/brand-spec.md`).
-  - Applied `iart-ai/web-animation-skills` GPU-composited motion patterns (GSAP 3 `transform: scaleX(...)` allocation bars, `opacity`/`translateY` row entrances, and full `prefers-reduced-motion: reduce` fallback).
-  - Verified with `sloplint.mjs --scope app --genre modern-minimal`: **0 FAIL, 0 REFLEX, 0 WARN**.
+- **Pruebas totales**: **49 aprobadas**, 0 fallidas (`test_stock.py`, `test_portfolio.py`, `test_dashboard.py`).
+- **Cobertura**: **100%** en todos los módulos del núcleo (`__init__.py`, `types.py`, `stock.py`, `portfolio.py`) y **85%** total incluyendo el servidor HTTP.
+- **Repositorio publicado**: `https://github.com/nbazaes/portfolio_fintual` (rama `main`).
