@@ -1,0 +1,80 @@
+:root {
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem;
+  --text-display: 1.728rem;
+  --text-section: 1.2rem;
+  --text-title: 1rem;
+  --text-lead: 1rem;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 120px;
+  --section-gap: 144px;
+  --section-gap-l: 176px;
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* Fintual palette sampled from fintual.cl screenshot, expressed in OKLCH */
+  --color-paper: oklch(99.3% 0.005 260);
+  --color-paper-2: oklch(96.3% 0.011 262);
+  --color-paper-3: oklch(92.6% 0.018 258);
+  --color-ink: oklch(21% 0.016 260);
+  --color-ink-2: oklch(40% 0.018 258);
+  --color-muted: oklch(50% 0.018 258);
+  --color-rule: oklch(88% 0.014 258);
+
+  --color-accent: oklch(50.5% 0.215 260);
+  --color-accent-hover: oklch(44% 0.21 260);
+  --color-accent-soft: oklch(71% 0.145 253);
+  --color-accent-ink: oklch(98.5% 0.006 260);
+  --color-focus: oklch(50.5% 0.215 260);
+
+  --color-error: oklch(50% 0.19 26);
+  --color-error-bg: oklch(95.5% 0.025 26);
+  --color-success: oklch(47% 0.145 152);
+  --color-success-bg: oklch(95.5% 0.028 152);
+
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --display-weight: 700;
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --shadow-card: 0 1px 2px oklch(21% 0.016 260 / 0.05);
+  --tracking-display: -0.025em;
+}

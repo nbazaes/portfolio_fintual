@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Balanceador de Portafolio: Panel interactivo y pruebas</title>
+  <meta name="description" content="Panel interactivo de rebalanceo de portafolio y ejecutor de pruebas pytest con aritmética exacta Decimal en Python.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./dashboard.css">
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <div class="segment-strip" role="navigation" aria-label="Vistas del panel">
+    <div class="container segment-strip-inner">
+      <div class="segment-tabs">
+        <button type="button" class="segment-tab is-active" data-view="rebalancer" data-i18n="tab_rebalancer" aria-pressed="true">Balanceador</button>
+        <button type="button" class="segment-tab" data-view="tests" data-i18n="tab_tests" aria-pressed="false">Pruebas</button>
+      </div>
+      <div class="lang-switch" role="group" aria-label="Idioma">
+        <button type="button" class="lang-btn is-active" data-lang="es" aria-pressed="true">Español</button>
+        <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">English</button>
+      </div>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#rebalancer" class="brand-link" aria-label="Inicio de Balanceador de Portafolio">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <path d="M4 14 A10 10 0 0 1 14 4 L14 14 Z" class="mark-primary"></path>
+          <path d="M14 14 L24 14 A10 10 0 0 1 14 24 Z" class="mark-secondary"></path>
+          <circle cx="19" cy="9" r="3.5" class="mark-primary"></circle>
+        </svg>
+        <span class="brand-name" data-i18n="brand_name">Balanceador de Portafolio</span>
+      </a>
+
+      <nav class="topbar-actions" aria-label="Escenarios predefinidos">
+        <button type="button" class="nav-pill" data-preset="classic-40-60" data-i18n="preset_classic">Clásico 40/60</button>
+        <button type="button" class="nav-pill" data-preset="price-surge" data-i18n="preset_surge">Alza de precio</button>
+        <button type="button" class="nav-pill" data-preset="exit-unallocated" data-i18n="preset_exit">Salir de GOOG</button>
+        <button type="button" class="nav-pill" data-preset="fractional-thirds" data-i18n="preset_thirds">Fracciones exactas</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container workspace">
+    <section id="view-rebalancer" class="view-panel" aria-labelledby="rebalancer-heading">
+      <div class="banner-well">
+        <div class="banner-copy">
+          <h1 id="rebalancer-heading" data-i18n="rebalancer_title">Rebalancea tus acciones con aritmética exacta Decimal</h1>
+          <p class="lead" data-i18n="rebalancer_lead">Edita tus acciones, el último precio disponible y la distribución objetivo para calcular órdenes de venta y compra directamente desde el módulo Python.</p>
+          <div class="banner-actions">
+            <button type="button" id="btn-rebalance" class="btn-primary" data-i18n="btn_rebalance">Calcular rebalanceo</button>
+            <button type="button" id="btn-add-stock" class="btn-secondary" data-i18n="btn_add_stock">Agregar acción</button>
+            <button type="button" id="btn-open-tests" class="btn-secondary" data-i18n="btn_open_tests">Ver suite de pruebas</button>
+          </div>
+        </div>
+
+        <dl class="summary-strip" aria-label="Totales del portafolio">
+          <div class="summary-item">
+            <dt data-i18n="metric_total">Valor total</dt>
+            <dd id="metric-total-value" class="num mono-figure">$0.00</dd>
+          </div>
+          <div class="summary-item">
+            <dt data-i18n="metric_sell">Monto a vender</dt>
+            <dd id="metric-sell-volume" class="num mono-figure">$0.00</dd>
+          </div>
+          <div class="summary-item">
+            <dt data-i18n="metric_buy">Monto a comprar</dt>
+            <dd id="metric-buy-volume" class="num mono-figure">$0.00</dd>
+          </div>
+          <div class="summary-item">
+            <dt data-i18n="metric_alloc">Suma objetivo</dt>
+            <dd id="metric-alloc-sum" class="num mono-figure">100%</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="workbench-grid">
+        <div class="workbench-column">
+          <div class="section-bar">
+            <h2 data-i18n="holdings_heading">Posiciones y distribución objetivo</h2>
+            <div class="threshold-field">
+              <label for="min-trade-input" data-i18n="min_trade_label">Orden mínima ($)</label>
+              <input id="min-trade-input" name="min_trade_amount" type="text" inputmode="decimal" value="0" class="input-field input-compact mono-figure" autocomplete="off">
+            </div>
+          </div>
+
+          <p id="form-error" class="helper-line is-error" role="alert" aria-live="polite"></p>
+
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Editor de posiciones del portafolio">
+              <thead>
+                <tr>
+                  <th scope="col" data-i18n="col_ticker">Nemotécnico</th>
+                  <th scope="col" data-i18n="col_price">Precio actual ($)</th>
+                  <th scope="col" data-i18n="col_shares">Acciones</th>
+                  <th scope="col" data-i18n="col_target">Objetivo (%)</th>
+                  <th scope="col" class="num-col" data-i18n="col_value">Valor actual</th>
+                  <th scope="col"><span class="visually-hidden" data-i18n="col_remove">Eliminar fila</span></th>
+                </tr>
+              </thead>
+              <tbody id="holdings-tbody">
+                <tr>
+                  <td colspan="6" class="empty-cell">Cargando posiciones iniciales…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="workbench-column">
+          <div class="section-bar">
+            <h2 data-i18n="orders_heading">Órdenes de rebalanceo</h2>
+            <span id="orders-status" class="status-note" role="status" aria-live="polite">Listo</span>
+          </div>
+
+          <div id="orders-region" class="orders-region">
+            <div class="table-wrap">
+              <table class="data-table" aria-label="Órdenes recomendadas de rebalanceo">
+                <thead>
+                  <tr>
+                    <th scope="col" data-i18n="col_action">Operación</th>
+                    <th scope="col" data-i18n="col_ticker">Nemotécnico</th>
+                    <th scope="col" class="num-col" data-i18n="col_shares">Acciones</th>
+                    <th scope="col" class="num-col" data-i18n="col_amount">Monto ($)</th>
+                    <th scope="col" class="num-col" data-i18n="col_shift">Cambio de peso</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-tbody">
+                  <tr>
+                    <td colspan="5" class="empty-cell">Ejecuta el rebalanceo para calcular órdenes de venta y compra.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="allocation-section">
+            <h3 data-i18n="dist_heading">Distribución actual frente al objetivo</h3>
+            <div id="allocation-bars" class="allocation-bars" aria-label="Comparación de distribución actual y objetivo"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-tests" class="view-panel" aria-labelledby="tests-heading" hidden>
+      <div class="banner-well">
+        <div class="banner-copy">
+          <h1 id="tests-heading" data-i18n="tests_title">Suite pytest en vivo y cobertura de código</h1>
+          <p class="lead" data-i18n="tests_lead">Ejecuta la batería de pruebas unitarias directamente en Python e inspecciona cada caso y el porcentaje de cobertura por módulo.</p>
+          <div class="banner-actions">
+            <button type="button" id="btn-run-tests" class="btn-primary" data-i18n="btn_run_tests">Ejecutar pruebas pytest</button>
+            <button type="button" id="btn-back-rebalancer" class="btn-secondary" data-i18n="btn_back_rebalancer">Volver al balanceador</button>
+          </div>
+        </div>
+
+        <dl class="summary-strip" aria-label="Resumen de pruebas">
+          <div class="summary-item">
+            <dt data-i18n="metric_passed">Aprobadas</dt>
+            <dd id="test-metric-passed" class="num mono-figure">0</dd>
+          </div>
+          <div class="summary-item">
+            <dt data-i18n="metric_failed">Fallidas</dt>
+            <dd id="test-metric-failed" class="num mono-figure">0</dd>
+          </div>
+          <div class="summary-item">
+            <dt data-i18n="metric_coverage">Cobertura</dt>
+            <dd id="test-metric-coverage" class="num mono-figure">0%</dd>
+          </div>
+          <div class="summary-item">
+            <dt data-i18n="metric_duration">Duración</dt>
+            <dd id="test-metric-duration" class="num mono-figure">0.00s</dd>
+          </div>
+        </dl>
+      </div>
+
+      <p id="tests-error" class="helper-line is-error" role="alert" aria-live="polite"></p>
+
+      <div class="tests-grid">
+        <div class="workbench-column">
+          <div class="section-bar">
+            <h2 data-i18n="cases_heading">Casos de prueba</h2>
+            <div class="filter-bar" role="group" aria-label="Filtrar archivos de prueba">
+              <button type="button" class="filter-btn is-active" data-test-filter="all" data-i18n="filter_all">Todas</button>
+              <button type="button" class="filter-btn" data-test-filter="tests/test_portfolio.py">Portfolio</button>
+              <button type="button" class="filter-btn" data-test-filter="tests/test_stock.py">Stock</button>
+              <button type="button" class="filter-btn" data-test-filter="tests/test_dashboard.py">Dashboard</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Resultados de casos pytest">
+              <thead>
+                <tr>
+                  <th scope="col" data-i18n="col_status">Estado</th>
+                  <th scope="col" data-i18n="col_case">Caso de prueba</th>
+                  <th scope="col" data-i18n="col_suite">Clase</th>
+                </tr>
+              </thead>
+              <tbody id="tests-tbody">
+                <tr>
+                  <td colspan="3" class="empty-cell">Aún no se han ejecutado pruebas. Selecciona Ejecutar pruebas pytest.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="workbench-column">
+          <div class="section-bar">
+            <h2 data-i18n="coverage_heading">Cobertura por módulo</h2>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Cobertura de sentencias por módulo">
+              <thead>
+                <tr>
+                  <th scope="col" data-i18n="col_module">Módulo</th>
+                  <th scope="col" class="num-col" data-i18n="col_stmts">Sentencias</th>
+                  <th scope="col" class="num-col" data-i18n="col_missed">Faltantes</th>
+                  <th scope="col" class="num-col" data-i18n="col_cover">Cobertura</th>
+                </tr>
+              </thead>
+              <tbody id="coverage-tbody">
+                <tr>
+                  <td colspan="4" class="empty-cell">Ejecuta las pruebas para ver la cobertura por módulo.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
