@@ -51,4 +51,5 @@ uv pip install -e ".[dev]"
 
 ## Documentación del proceso y decisiones de diseño
 
-Consulta [PROCESS.md](PROCESS.md) para revisar el hilo de pensamiento completo, las interacciones, el sustento matemático, el flujo TDD y el detalle de verificación.
+- Consulta [PROCESS.md](PROCESS.md) para revisar el hilo de pensamiento completo, las interacciones, el sustento matemático, el flujo TDD y el detalle de verificación.
+- Consulta [CONVERSATION.md](CONVERSATION.md) para leer la transcripción completa de la conversación en Antigravity.
